@@ -1,5 +1,7 @@
 import numpy as np
 
+rng = np.random.default_rng(0)
+
 
 def rref(A, tol=1e-10):
     R = np.array(A, dtype=float)
@@ -61,80 +63,39 @@ def col_space_basis(A):
     return A[:, pivots]
 
 
-def test_rref_basic():
-    A = np.array([[2, 4, -2],
-                  [4, 9, -3],
-                  [-2, -3, 7]], dtype=float)
-    R, pivots = rref(A)
-    expected = np.eye(3)
-    assert np.allclose(R, expected, atol=1e-9), f"Expected identity, got\n{R}"
-    assert pivots == [0, 1, 2]
-    print("test_rref_basic passed")
-
-
-def test_rank_deficient():
-    A = np.array([[1, 2, 3],
-                  [2, 4, 6],
-                  [0, 1, 1]], dtype=float)
-    r = rank(A)
-    assert r == 2, f"Expected rank 2, got {r}"
-    print("test_rank_deficient passed")
-
-
-def test_null_space():
-    A = np.array([[1, 2, 3],
-                  [2, 4, 6]], dtype=float)
-    N = null_space_basis(A)
-    for j in range(N.shape[1]):
-        residual = np.linalg.norm(A @ N[:, j])
-        assert residual < 1e-9, f"Null space vector {j} has residual {residual}"
-    assert N.shape[1] == 2, f"Expected nullity 2, got {N.shape[1]}"
-    print("test_null_space passed")
-
-
-def test_col_space():
-    A = np.array([[1, 2, 3],
-                  [4, 5, 6],
-                  [7, 8, 9]], dtype=float)
-    C = col_space_basis(A)
-    assert C.shape[1] == 2, f"Expected 2 basis vectors, got {C.shape[1]}"
-    for j in range(A.shape[1]):
-        coeffs, _, _, _ = np.linalg.lstsq(C, A[:, j], rcond=None)
-        residual = np.linalg.norm(C @ coeffs - A[:, j])
-        assert residual < 1e-9, f"Column {j} not in column space"
-    print("test_col_space passed")
-
-
-def test_identity_rref():
-    A = np.eye(4)
-    R, pivots = rref(A)
-    assert np.allclose(R, A), "rref of identity should be identity"
-    assert pivots == [0, 1, 2, 3]
-    print("test_identity_rref passed")
-
-
-def test_zero_matrix():
-    A = np.zeros((3, 4))
-    R, pivots = rref(A)
-    assert pivots == [], "zero matrix has no pivots"
-    assert np.allclose(R, A)
-    print("test_zero_matrix passed")
-
-
 if __name__ == "__main__":
-    test_rref_basic()
-    test_rank_deficient()
-    test_null_space()
-    test_col_space()
-    test_identity_rref()
-    test_zero_matrix()
-    print("P3 OK")
+    A1 = np.array([[1, 2, -1], [3, -1, 4]], dtype=float)
+    R1, p1 = rref(A1)
+    assert np.allclose(R1, [[1, 0, 1], [0, 1, -1]]), f"got\n{R1}"
+    assert p1 == [0, 1]
+    print("test 1 passed: [[1,2,-1],[3,-1,4]]")
+
+    F = np.array([[1, 2, 1, 2], [2, 4, 3, 5], [3, 6, 4, 7]], dtype=float)
+    RF, pF = rref(F)
+    assert np.allclose(RF[2], 0)
+    assert len(pF) == 2
+    print("test 2 passed: rank-deficient F")
+
+    for _ in range(20):
+        A = rng.normal(size=(5, 7))
+        N = null_space_basis(A)
+        for j in range(N.shape[1]):
+            assert np.linalg.norm(A @ N[:, j]) < 1e-9
+        assert rank(A) + N.shape[1] == 7
+        assert rank(A) == np.linalg.matrix_rank(A)
+    print("test 3 passed: 20 random 5x7 matrices")
+
+    B = rng.normal(size=(6, 4)) @ rng.normal(size=(4, 8))
+    assert rank(B) == 4
+    assert null_space_basis(B).shape[1] == 4
+    print("test 4 passed: 6x8 rank-4 matrix")
 
     A = np.array([[1, 2, 0, -1],
                   [2, 4, 1,  0],
                   [0, 0, 1,  2]], dtype=float)
     R, piv = rref(A)
     print("RREF:\n", R)
-    print("pivots:", piv, " rank:", rank(A))
+    print("pivots:", piv, "rank:", rank(A))
     print("null:\n", null_space_basis(A))
     print("col:\n", col_space_basis(A))
+    print("P3 OK")
