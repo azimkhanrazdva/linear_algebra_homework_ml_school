@@ -11,7 +11,7 @@ def rref(A, tol=1e-10):
         sub = np.abs(R[pivot_row:, col])
         best = np.argmax(sub) + pivot_row
 
-        if R[best, col] < tol:
+        if abs(R[best, col]) < tol:
             continue
 
         R[[pivot_row, best]] = R[[best, pivot_row]]
