@@ -65,9 +65,9 @@ print("lu basic check (PASS)")
 A_sing = np.array([[1e-17, 1.0], [1.0, 1.0]])
 try:
     lu(A_sing)
-    print("lu near-singular: raised no error (pivot accepted)")
+    print("lu near-singular: no error (small pivot accepted)")
 except ValueError as e:
-    print(f"lu near-singular: raised ValueError as expected: {e}")
+    print(f"lu near-singular: ValueError as expected: {e}")
 
 A_ok = np.array([[3.0, 1.0, -1.0],
                  [6.0, 4.0,  1.0],
@@ -82,38 +82,42 @@ print("solve_lu check (PASS)")
 A_sm = rng.normal(size=(4, 4)) + 5 * np.eye(4)
 u_sm = rng.normal(size=4)
 v_sm = rng.normal(size=4)
-A_inv = np.linalg.inv(A_sm)
-B = A_sm + np.outer(u_sm, v_sm)
-B_inv_sm = sherman_morrison_update(A_inv, u_sm, v_sm)
-assert np.allclose(B_inv_sm, np.linalg.inv(B), atol=1e-10)
-print("sherman_morrison small check (PASS)")
+A_inv_sm = np.linalg.inv(A_sm)
+B_sm = A_sm + np.outer(u_sm, v_sm)
+B_inv_sm = sherman_morrison_update(A_inv_sm, u_sm, v_sm)
+assert np.allclose(B_inv_sm, np.linalg.inv(B_sm), atol=1e-10)
+print("sherman_morrison basic check (PASS)")
 
-m, n_cols = 200, 50
-A_big = rng.normal(size=(m, m))
-A_big += m * np.eye(m)
-A_big_inv = np.linalg.inv(A_big)
+n_initial = 200
+p = 50
+n_new_rows = 100
 
-n_updates = 100
-U_mat = rng.normal(size=(m, n_updates))
-V_mat = rng.normal(size=(m, n_updates))
+X = rng.normal(size=(n_initial, p))
+new_rows = rng.normal(size=(n_new_rows, p))
+
+XtX = X.T @ X
+XtX_inv = np.linalg.inv(XtX)
 
 t0 = time.perf_counter()
-A_inv_sm = A_big_inv.copy()
-for i in range(n_updates):
-    A_inv_sm = sherman_morrison_update(A_inv_sm, U_mat[:, i], V_mat[:, i])
+XtX_inv_sm = XtX_inv.copy()
+X_current = X.copy()
+for i in range(n_new_rows):
+    x_new = new_rows[i]
+    XtX_inv_sm = sherman_morrison_update(XtX_inv_sm, x_new, x_new)
+    X_current = np.vstack([X_current, x_new])
 t_sm = time.perf_counter() - t0
 
-A_updated = A_big.copy()
-for i in range(n_updates):
-    A_updated += np.outer(U_mat[:, i], V_mat[:, i])
-
 t1 = time.perf_counter()
-A_ref_inv = np.linalg.inv(A_updated)
+X_rebuild = X.copy()
+XtX_inv_direct = None
+for i in range(n_new_rows):
+    X_rebuild = np.vstack([X_rebuild, new_rows[i]])
+    XtX_inv_direct = np.linalg.inv(X_rebuild.T @ X_rebuild)
 t_direct = time.perf_counter() - t1
 
-max_err = np.max(np.abs(A_inv_sm - A_ref_inv))
-print(f"200x200 + 100 rank-1 updates: SM={t_sm:.4f}s, direct={t_direct:.4f}s, max_err={max_err:.2e}")
+max_err = np.max(np.abs(XtX_inv_sm - XtX_inv_direct))
+print(f"Sherman-Morrison (100 row updates to 200x50): SM={t_sm:.4f}s, direct={t_direct:.4f}s, max_err={max_err:.2e}")
 assert max_err < 1e-6, f"SM inaccurate: max_err={max_err}"
-print("sherman_morrison large check (PASS)")
+print("sherman_morrison XTX update check (PASS)")
 
 print("P16 OK")
