@@ -63,11 +63,20 @@ assert np.allclose(np.triu(U), U)
 print("lu basic check (PASS)")
 
 A_sing = np.array([[1e-17, 1.0], [1.0, 1.0]])
+b_sing = np.array([1.0, 2.0])
 try:
     lu(A_sing)
     print("lu near-singular: no error (small pivot accepted)")
 except ValueError as e:
-    print(f"lu near-singular: ValueError as expected: {e}")
+    print(f"lu without pivoting: fails on [[1e-17,1],[1,1]] — {e}")
+
+A_swapped = A_sing[[1, 0], :]
+b_swapped = b_sing[[1, 0]]
+L_sw, U_sw = lu(A_swapped)
+x_sw = solve_lu(L_sw, U_sw, b_swapped)
+x_ref = np.linalg.solve(A_sing, b_sing)
+assert np.allclose(x_sw, x_ref, atol=1e-10), f"row-swap solution mismatch: {x_sw} vs {x_ref}"
+print(f"after row swap: solution = {np.round(x_sw, 6)}, matches np.linalg.solve (PASS)")
 
 A_ok = np.array([[3.0, 1.0, -1.0],
                  [6.0, 4.0,  1.0],
