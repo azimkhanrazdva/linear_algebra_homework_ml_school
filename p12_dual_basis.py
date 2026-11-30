@@ -32,7 +32,7 @@ Q = dual_basis(P)
 assert np.allclose(Q.T @ P, np.eye(3))
 print("dual_basis check: Q.T @ P = I (PASS)")
 
-n = 4
+n = 5
 B = rng.normal(size=(n, n))
 while abs(np.linalg.det(B)) < 1e-6:
     B = rng.normal(size=(n, n))
@@ -40,7 +40,20 @@ R = dual_basis(B)
 x = rng.normal(size=n)
 x_reconstructed = sum((R[:, i] @ x) * B[:, i] for i in range(n))
 assert np.allclose(x, x_reconstructed, atol=1e-12), f"reconstruction failed: {x} vs {x_reconstructed}"
-print("x = sum(r_i . x) * b_i check (PASS)")
+print("x = sum(r_i . x) * b_i check 5x5 (PASS)")
+
+x3 = np.array([-1.0, 0.0, 1.0])
+y3 = x3 ** 2
+y3_interp = lagrange_interpolate(x3, y3, x3)
+assert np.allclose(y3_interp, y3, atol=1e-12)
+print("Lagrange interpolates exactly at nodes (PASS)")
+
+x5 = np.linspace(-2.0, 2.0, 5)
+y5 = x5 ** 3
+x_check = np.linspace(-2.0, 2.0, 50)
+y5_interp = lagrange_interpolate(x5, y5, x_check)
+assert np.allclose(y5_interp, x_check ** 3, atol=1e-10)
+print("Lagrange exact for degree-3 poly on 5 nodes (PASS)")
 
 x9 = np.linspace(-1, 1, 9)
 y9 = np.sin(3 * x9)
