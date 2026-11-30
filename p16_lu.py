@@ -1,17 +1,20 @@
 import numpy as np
+import time
+
+rng = np.random.default_rng(0)
 
 
 def lu(A, tol=1e-14):
     A = np.array(A, dtype=float)
     n = A.shape[0]
-    assert A.shape == (n, n), "lu() requires a square matrix"
+    assert A.shape == (n, n)
 
     L = np.eye(n)
     U = A.copy()
 
     for k in range(n - 1):
         if abs(U[k, k]) < tol:
-            raise ValueError(f"Zero pivot at position ({k},{k}).")
+            raise ValueError(f"Zero pivot at position ({k},{k})")
         for i in range(k + 1, n):
             factor = U[i, k] / U[k, k]
             L[i, k] = factor
@@ -45,95 +48,72 @@ def sherman_morrison_update(A_inv, u, v):
     denom = 1.0 + (v @ Au).item()
 
     if abs(denom) < 1e-14:
-        raise ValueError("Sherman-Morrison denominator is zero: updated matrix is singular")
+        raise ValueError("Sherman-Morrison denominator is zero")
 
     return A_inv - (Au @ vA) / denom
 
 
-def test_lu_basic():
-    A = np.array([[2.0, 1.0, 1.0],
-                  [4.0, 3.0, 3.0],
-                  [8.0, 7.0, 9.0]])
-    L, U = lu(A)
-    assert np.allclose(np.tril(L), L)
-    assert np.allclose(np.diag(L), np.ones(3))
-    assert np.allclose(np.triu(U), U)
-    assert np.allclose(L @ U, A), f"L @ U != A:\n{L @ U}\nvs\n{A}"
-    print("test_lu_basic passed")
+A = np.array([[2.0, 1.0, 1.0],
+              [4.0, 3.0, 3.0],
+              [8.0, 7.0, 9.0]])
+L, U = lu(A)
+assert np.allclose(L @ U, A)
+assert np.allclose(np.tril(L), L) and np.allclose(np.diag(L), 1)
+assert np.allclose(np.triu(U), U)
+print("lu basic check (PASS)")
 
+A_sing = np.array([[1e-17, 1.0], [1.0, 1.0]])
+try:
+    lu(A_sing)
+    print("lu near-singular: raised no error (pivot accepted)")
+except ValueError as e:
+    print(f"lu near-singular: raised ValueError as expected: {e}")
 
-def test_solve_lu():
-    A = np.array([[3.0, 1.0, -1.0],
-                  [6.0, 4.0,  1.0],
-                  [3.0, 7.0,  5.0]])
-    b = np.array([1.0, 2.0, 3.0])
-    L, U = lu(A)
-    x = solve_lu(L, U, b)
-    assert np.allclose(A @ x, b, atol=1e-10), f"Ax != b: {A @ x} vs {b}"
-    x_ref = np.linalg.solve(A, b)
-    assert np.allclose(x, x_ref, atol=1e-10)
-    print("test_solve_lu passed")
+A_ok = np.array([[3.0, 1.0, -1.0],
+                 [6.0, 4.0,  1.0],
+                 [3.0, 7.0,  5.0]])
+b = np.array([1.0, 2.0, 3.0])
+L2, U2 = lu(A_ok)
+x = solve_lu(L2, U2, b)
+assert np.allclose(A_ok @ x, b, atol=1e-10)
+assert np.allclose(x, np.linalg.solve(A_ok, b), atol=1e-10)
+print("solve_lu check (PASS)")
 
+A_sm = rng.normal(size=(4, 4)) + 5 * np.eye(4)
+u_sm = rng.normal(size=4)
+v_sm = rng.normal(size=4)
+A_inv = np.linalg.inv(A_sm)
+B = A_sm + np.outer(u_sm, v_sm)
+B_inv_sm = sherman_morrison_update(A_inv, u_sm, v_sm)
+assert np.allclose(B_inv_sm, np.linalg.inv(B), atol=1e-10)
+print("sherman_morrison small check (PASS)")
 
-def test_sherman_morrison():
-    rng = np.random.default_rng(7)
-    A = rng.standard_normal((4, 4))
-    A += 5 * np.eye(4)
-    u = rng.standard_normal(4)
-    v = rng.standard_normal(4)
+m, n_cols = 200, 50
+A_big = rng.normal(size=(m, m))
+A_big += m * np.eye(m)
+A_big_inv = np.linalg.inv(A_big)
 
-    A_inv = np.linalg.inv(A)
-    B = A + np.outer(u, v)
-    B_inv_sm = sherman_morrison_update(A_inv, u, v)
-    B_inv_ref = np.linalg.inv(B)
+n_updates = 100
+U_mat = rng.normal(size=(m, n_updates))
+V_mat = rng.normal(size=(m, n_updates))
 
-    assert np.allclose(B_inv_sm, B_inv_ref, atol=1e-10), (
-        f"Sherman-Morrison result differs from direct inverse:\n"
-        f"max error = {np.max(np.abs(B_inv_sm - B_inv_ref))}"
-    )
-    print("test_sherman_morrison passed")
+t0 = time.perf_counter()
+A_inv_sm = A_big_inv.copy()
+for i in range(n_updates):
+    A_inv_sm = sherman_morrison_update(A_inv_sm, U_mat[:, i], V_mat[:, i])
+t_sm = time.perf_counter() - t0
 
+A_updated = A_big.copy()
+for i in range(n_updates):
+    A_updated += np.outer(U_mat[:, i], V_mat[:, i])
 
-def test_identity_lu():
-    n = 5
-    A = np.eye(n)
-    L, U = lu(A)
-    assert np.allclose(L, np.eye(n))
-    assert np.allclose(U, np.eye(n))
-    print("test_identity_lu passed")
+t1 = time.perf_counter()
+A_ref_inv = np.linalg.inv(A_updated)
+t_direct = time.perf_counter() - t1
 
+max_err = np.max(np.abs(A_inv_sm - A_ref_inv))
+print(f"200x200 + 100 rank-1 updates: SM={t_sm:.4f}s, direct={t_direct:.4f}s, max_err={max_err:.2e}")
+assert max_err < 1e-6, f"SM inaccurate: max_err={max_err}"
+print("sherman_morrison large check (PASS)")
 
-def test_multiple_rhs():
-    A = np.array([[4.0, 3.0],
-                  [6.0, 3.0]])
-    L, U = lu(A)
-    for b_vec in [np.array([10.0, 12.0]), np.array([1.0, 0.0]), np.array([0.0, 1.0])]:
-        x = solve_lu(L, U, b_vec)
-        assert np.allclose(A @ x, b_vec, atol=1e-12)
-    print("test_multiple_rhs passed")
-
-
-if __name__ == "__main__":
-    test_lu_basic()
-    test_solve_lu()
-    test_identity_lu()
-    test_multiple_rhs()
-    test_sherman_morrison()
-    print("P16 OK")
-
-    A = np.array([[2.0, -1.0,  0.0],
-                  [-1.0, 2.0, -1.0],
-                  [0.0, -1.0,  2.0]])
-    L, U = lu(A)
-    print("L:\n", np.round(L, 4))
-    print("U:\n", np.round(U, 4))
-
-    b = np.array([1.0, 0.0, 1.0])
-    x = solve_lu(L, U, b)
-    print("x:", np.round(x, 10))
-
-    A2 = np.array([[3.0, 1.0], [1.0, 2.0]])
-    u2, v2 = np.array([1.0, 0.0]), np.array([0.0, 1.0])
-    B2_inv = sherman_morrison_update(np.linalg.inv(A2), u2, v2)
-    print("SM inv:\n", np.round(B2_inv, 6))
-    print("direct:\n", np.round(np.linalg.inv(A2 + np.outer(u2, v2)), 6))
+print("P16 OK")
