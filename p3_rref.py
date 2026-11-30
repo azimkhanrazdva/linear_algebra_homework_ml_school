@@ -72,9 +72,10 @@ if __name__ == "__main__":
 
     F = np.array([[1, 2, 1, 2], [2, 4, 3, 5], [3, 6, 4, 7]], dtype=float)
     RF, pF = rref(F)
-    assert np.allclose(RF[2], 0)
-    assert len(pF) == 2
-    print("test 2 passed: rank-deficient F")
+    F_expected = np.array([[1, 2, 0, 1], [0, 0, 1, 1], [0, 0, 0, 0]], dtype=float)
+    assert np.allclose(RF, F_expected), f"got\n{RF}"
+    assert pF == [0, 2]
+    print("test 2 passed: rank-deficient F exact RREF")
 
     for _ in range(20):
         A = rng.normal(size=(5, 7))
